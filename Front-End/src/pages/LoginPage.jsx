@@ -79,7 +79,7 @@ export const Login = () => {
     setError("");
 
     try {
-      const response = await authAPI.login(form.email.trim(), form.password);
+      const response = await authAPI.login(form.email.trim().toLowerCase(), form.password);
       const auth = response?.data ?? response;
       const role = normalizeRole(auth?.role);
       const token = auth?.token;
