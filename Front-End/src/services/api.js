@@ -1,11 +1,36 @@
 const BASE_URL = import.meta.env.VITE_API_URL || "https://food-waste-wx4u.onrender.com";
 
+export const normalizeRole = (role) => {
+  const value = String(role || "").trim().toLowerCase();
+
+  // "consumer" was used by an earlier frontend build. Normalize it at the
+  // client boundary so existing browser sessions continue to work.
+  if (value === "consumer") return "customer";
+  if (value === "customer" || value === "merchant") return value;
+  return null;
+};
+
 export const getToken = () => localStorage.getItem("token");
-export const getRole  = () => localStorage.getItem("role");
+
+export const getRole = () => {
+  const storedRole = localStorage.getItem("role");
+  const normalizedRole = normalizeRole(storedRole);
+
+  if (normalizedRole && normalizedRole !== storedRole) {
+    localStorage.setItem("role", normalizedRole);
+  }
+
+  return normalizedRole;
+};
 
 export const saveAuth = (token, role) => {
+  const normalizedRole = normalizeRole(role);
+  if (!token || !normalizedRole) {
+    throw new Error("Server mengembalikan sesi atau role yang tidak valid.");
+  }
+
   localStorage.setItem("token", token);
-  localStorage.setItem("role", role);
+  localStorage.setItem("role", normalizedRole);
 };
 
 export const clearAuth = () => {
@@ -16,64 +41,90 @@ export const clearAuth = () => {
 export const imageURL = (path) => {
   if (!path) return null;
   if (path.startsWith("http")) return path;
-  return `${BASE_URL}/${path.replace(/^\//, "")}`;
+  return BASE_URL + "/" + path.replace(/^\//, "");
 };
+
+async function parseResponse(res, path) {
+  const raw = await res.text();
+  let data = {};
+
+  try {
+    data = raw ? JSON.parse(raw) : {};
+  } catch {
+    throw new Error("Server mengirim respons yang tidak valid" + (path ? " untuk " + path : "") + ".");
+  }
+
+  if (!res.ok) {
+    throw new Error(data.message || data.error || "Request gagal (" + res.status + ")");
+  }
+
+  return data;
+}
 
 async function request(path, options = {}) {
   const token = getToken();
-  if (!token) { clearAuth(); window.location.href = "/login"; return; }
+  if (!token) {
+    clearAuth();
+    window.location.href = "/login";
+    return;
+  }
 
   const headers = {
     "Content-Type": "application/json",
-    Authorization: `Bearer ${token}`,
+    Authorization: "Bearer " + token,
     ...options.headers,
   };
-  const res = await fetch(`${BASE_URL}${path}`, { ...options, headers });
-  if (res.status === 401) { clearAuth(); window.location.href = "/login"; return; }
+  const res = await fetch(BASE_URL + path, { ...options, headers });
 
-  const textMentah = await res.text();
-  let data;
-
-  try {
-    data = textMentah ? JSON.parse(textMentah) : {};
-  } catch (err) {
-    console.error(`⚠️ Endpoint [${path}] tidak mengembalikan JSON asli! Isi mentahnya:`, textMentah);
-    
-    data = { message: textMentah, data: [] };
+  if (res.status === 401) {
+    clearAuth();
+    window.location.href = "/login";
+    return;
   }
 
-  if (!res.ok) throw new Error(data.message || data.error || `Error ${res.status}`);
-  return data;
+  return parseResponse(res, path);
 }
 
 async function requestForm(path, formData, method = "POST") {
   const token = getToken();
-  if (!token) { clearAuth(); window.location.href = "/login"; return; }
+  if (!token) {
+    clearAuth();
+    window.location.href = "/login";
+    return;
+  }
 
-  const res = await fetch(`${BASE_URL}${path}`, {
+  const res = await fetch(BASE_URL + path, {
     method,
-    headers: { Authorization: `Bearer ${token}` },
-    body: formData, // FormData object, browser set Content-Type otomatis
+    headers: { Authorization: "Bearer " + token },
+    body: formData,
   });
-  if (res.status === 401) { clearAuth(); window.location.href = "/login"; return; }
-  const data = await res.json();
-  if (!res.ok) throw new Error(data.message || data.error || `Error ${res.status}`);
-  return data;
+
+  if (res.status === 401) {
+    clearAuth();
+    window.location.href = "/login";
+    return;
+  }
+
+  return parseResponse(res, path);
 }
 
 async function publicRequest(path, options = {}) {
   const headers = { "Content-Type": "application/json", ...options.headers };
-  const res = await fetch(`${BASE_URL}${path}`, { ...options, headers });
-  const data = await res.json();
-  if (!res.ok) throw new Error(data.message || data.error || `Error ${res.status}`);
-  return data;
+  const res = await fetch(BASE_URL + path, { ...options, headers });
+  return parseResponse(res, path);
 }
 
 export const authAPI = {
   login: (email, password) =>
-    publicRequest("/auth/login", { method: "POST", body: JSON.stringify({ email, password }) }),
+    publicRequest("/auth/login", {
+      method: "POST",
+      body: JSON.stringify({ email, password }),
+    }),
   register: (payload) =>
-    publicRequest("/auth/register", { method: "POST", body: JSON.stringify(payload) }),
+    publicRequest("/auth/register", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
 };
 
 export const merchantAPI = {
@@ -83,21 +134,25 @@ export const merchantAPI = {
 
   updateProfile: (fields, imageFile = null) => {
     const fd = new FormData();
-    Object.entries(fields).forEach(([k, v]) => { if (v !== undefined && v !== null) fd.append(k, v); });
+    Object.entries(fields).forEach(([k, v]) => {
+      if (v !== undefined && v !== null) fd.append(k, v);
+    });
     if (imageFile) fd.append("profile_image", imageFile);
     return requestForm("/merchant/me", fd, "PUT");
   },
 
   createSurplusFood: (fields, imageFile = null) => {
     const fd = new FormData();
-    Object.entries(fields).forEach(([k, v]) => { if (v !== undefined && v !== null) fd.append(k, String(v)); });
+    Object.entries(fields).forEach(([k, v]) => {
+      if (v !== undefined && v !== null) fd.append(k, String(v));
+    });
     if (imageFile) fd.append("image_url", imageFile);
     return requestForm("/merchant/surplus-food", fd, "POST");
   },
   updateSurplusFood: (id, payload) =>
-    request(`/merchant/surplus-food/${id}`, { method: "PUT", body: JSON.stringify(payload) }),
-  getSurplusFoodDetail: (id) => request(`/merchant/surplus-food/${id}`),
-  deleteSurplusFood: (id) => request(`/merchant/surplus-food/${id}`, { method: "DELETE" }),
-  getNotifications: () => request('/merchant/notif'),
+    request("/merchant/surplus-food/" + id, { method: "PUT", body: JSON.stringify(payload) }),
+  getSurplusFoodDetail: (id) => request("/merchant/surplus-food/" + id),
+  deleteSurplusFood: (id) => request("/merchant/surplus-food/" + id, { method: "DELETE" }),
+  getNotifications: () => request("/merchant/notif"),
   getExploreData: () => request("/explore"),
 };
