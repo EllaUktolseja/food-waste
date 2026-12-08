@@ -7,57 +7,61 @@ import (
 	"backend/repositories"
 	"backend/utils"
 	"errors"
+	"strings"
 )
 
-func RegisterUser(
-	req dto.RegisterRequest,
-) error {
+func normalizeAccountRole(value string) (models.UserRole, error) {
+	switch strings.ToLower(strings.TrimSpace(value)) {
+	case "customer", "consumer":
+		// "consumer" is retained as a legacy input alias only.
+		return models.RoleCustomer, nil
+	case "merchant":
+		return models.RoleMerchant, nil
+	default:
+		return "", errors.New("invalid account role")
+	}
+}
 
-	_, err := repositories.FindUserByEmail(
-		req.Email,
-	)
-
-	if err == nil {
-		return errors.New(
-			"email already registered",
-		)
+func RegisterUser(req dto.RegisterRequest) error {
+	role, err := normalizeAccountRole(req.Role)
+	if err != nil {
+		return err
 	}
 
-	hashedPassword, err :=
-		utils.HashPassword(
-			req.PasswordHash,
-		)
-
+	exists, err := repositories.CheckEmailExists(req.Email)
 	if err != nil {
-		return errors.New(
-			"failed to hash password",
-		)
+		return errors.New("failed to check existing account")
+	}
+	if exists {
+		return errors.New("email already registered")
+	}
+
+	hashedPassword, err := utils.HashPassword(req.PasswordHash)
+	if err != nil {
+		return errors.New("failed to hash password")
 	}
 
 	tx := database.DB.Begin()
+	if tx.Error != nil {
+		return errors.New("failed to start registration")
+	}
 
 	user := models.User{
-		FullName:     req.FullName,
-		Email:        req.Email,
+		FullName:     strings.TrimSpace(req.FullName),
+		Email:        strings.TrimSpace(req.Email),
 		PasswordHash: hashedPassword,
-		PhoneNumber:  req.PhoneNumber,
-		Role:         models.UserRole(req.Role),
+		PhoneNumber:  strings.TrimSpace(req.PhoneNumber),
+		Role:         role,
 		IsVerified:   false,
 	}
 
-	if err := repositories.CreateUser(
-		tx,
-		&user,
-	); err != nil {
-
+	if err := repositories.CreateUser(tx, &user); err != nil {
 		tx.Rollback()
-		return errors.New(
-			"failed to register user",
-		)
+		return errors.New("failed to register user")
 	}
 
+	// Preserve the existing Merchant provisioning flow.
 	if user.Role == models.RoleMerchant {
-
 		business := models.Business{
 			OwnerID:      user.ID,
 			BusinessName: "Untitled Business",
@@ -67,15 +71,9 @@ func RegisterUser(
 			IsVerified:   false,
 		}
 
-		if err := repositories.CreateBusiness(
-			tx,
-			&business,
-		); err != nil {
-
+		if err := repositories.CreateBusiness(tx, &business); err != nil {
 			tx.Rollback()
-			return errors.New(
-				"failed to create business",
-			)
+			return errors.New("failed to create business")
 		}
 
 		location := models.BusinessLocation{
@@ -90,74 +88,45 @@ func RegisterUser(
 			ClosingTime: "00:00:00",
 		}
 
-		if err := repositories.
-			CreateBusinessLocation(
-				tx,
-				&location,
-			); err != nil {
-
+		if err := repositories.CreateBusinessLocation(tx, &location); err != nil {
 			tx.Rollback()
-			return errors.New(
-				"failed to create business location",
-			)
+			return errors.New("failed to create business location")
 		}
 	}
 
 	if err := tx.Commit().Error; err != nil {
-
 		tx.Rollback()
-
-		return errors.New(
-			"failed to complete registration",
-		)
+		return errors.New("failed to complete registration")
 	}
 
 	return nil
 }
 
-func LoginUser(
-	req dto.LoginRequest,
-) (dto.LoginResponse, error) {
-
-	user, err := repositories.
-		FindUserByEmail(
-			req.Email,
-		)
-
+func LoginUser(req dto.LoginRequest) (dto.LoginResponse, error) {
+	user, err := repositories.FindUserByEmail(req.Email)
 	if err != nil {
-
-		return dto.LoginResponse{},
-			errors.New(
-				"invalid email or password",
-			)
+		return dto.LoginResponse{}, errors.New("invalid email or password")
 	}
 
-	if err := utils.ComparePassword(
-		user.PasswordHash,
-		req.Password,
-	); err != nil {
-
-		return dto.LoginResponse{},
-			errors.New(
-				"invalid email or password",
-			)
+	if err := utils.ComparePassword(user.PasswordHash, req.Password); err != nil {
+		return dto.LoginResponse{}, errors.New("invalid email or password")
 	}
 
-	token, err := utils.GenerateJWT(
-		user.ID,
-		string(user.Role),
-	)
-
+	// Normalize legacy "consumer" rows to the canonical "customer" role
+	// before creating the JWT. CustomerOnly middleware therefore receives
+	// the same role value for both old and newly registered accounts.
+	role, err := normalizeAccountRole(string(user.Role))
 	if err != nil {
+		return dto.LoginResponse{}, errors.New("account has an unsupported role")
+	}
 
-		return dto.LoginResponse{},
-			errors.New(
-				"failed to generate token",
-			)
+	token, err := utils.GenerateJWT(user.ID, string(role))
+	if err != nil {
+		return dto.LoginResponse{}, errors.New("failed to generate token")
 	}
 
 	return dto.LoginResponse{
-		Role:  string(user.Role),
+		Role:  string(role),
 		Token: token,
 	}, nil
 }
