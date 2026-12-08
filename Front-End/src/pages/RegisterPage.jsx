@@ -25,16 +25,16 @@ const EyeIcon = ({ open }) =>
   );
 
 // ── COMPONENT ──────────────────────────────────────────
-export const Register = ({ onContinue }) => {
+export const Register = ({ onContinue, initialRegistration }) => {
   const navigate = useNavigate();
-  const [form, setForm] = useState({
-    name: "",
-    phone: "",
-    email: "",
-    password: "",
-    confirmPassword: "",
+  const [form, setForm] = useState(() => ({
+    name: initialRegistration?.full_name || "",
+    phone: initialRegistration?.phone_number || "",
+    email: initialRegistration?.email || "",
+    password: initialRegistration?.password || "",
+    confirmPassword: initialRegistration?.password || "",
     agree: false,
-  });
+  }));
   const [showPass, setShowPass] = useState(false);
   const [showConfirm, setShowConfirm] = useState(false);
   const [loading, setLoading] = useState(false);
