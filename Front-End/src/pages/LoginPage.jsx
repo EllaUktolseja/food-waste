@@ -1,6 +1,26 @@
 import React, { useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
-import { authAPI, saveAuth } from "../services/api";
+import { authAPI, normalizeRole, saveAuth } from "../services/api";
+
+const CUSTOMER_DESTINATIONS = new Set([
+  "/DashboardConsumer",
+  "/ExploreConsumer",
+  "/ImpactConsumer",
+  "/CartConsumer",
+  "/ProfileConsumer",
+]);
+
+const getCustomerDestination = (from) => {
+  const pathname = typeof from === "string" ? from : from?.pathname;
+  if (!pathname || !CUSTOMER_DESTINATIONS.has(pathname)) {
+    return { pathname: "/DashboardConsumer" };
+  }
+
+  return {
+    pathname,
+    search: typeof from === "object" ? from.search || "" : "",
+  };
+};
 
 // ── ICONS ──────────────────────────────────────────────
 const LeafIcon = () => (
@@ -44,32 +64,38 @@ export const Login = () => {
   const location = useLocation();
   const [form, setForm] = useState({ email: "", password: "" });
   const [showPass, setShowPass] = useState(false);
-  // ↓↓ HANYA INI YANG DITAMBAH ↓↓
   const [loading, setLoading] = useState(false);
-  const [error, setError]     = useState("");
+  const [error, setError] = useState("");
 
-  const handleChange = (e) => {
-    const { name, value } = e.target;
+  const handleChange = (event) => {
+    const { name, value } = event.target;
     setForm((prev) => ({ ...prev, [name]: value }));
     if (error) setError("");
   };
 
-  const handleSubmit = async (e) => {
-    e.preventDefault();
+  const handleSubmit = async (event) => {
+    event.preventDefault();
     setLoading(true);
     setError("");
+
     try {
-      const res = await authAPI.login(form.email, form.password);
-      const { role, token } = res.data;
+      const response = await authAPI.login(form.email.trim(), form.password);
+      const auth = response?.data ?? response;
+      const role = normalizeRole(auth?.role);
+      const token = auth?.token;
+
+      if (!token || !role) {
+        throw new Error("Respons login tidak berisi token dan role akun yang valid.");
+      }
+
       saveAuth(token, role);
-      if (role === "merchant") navigate("/MerchantDashboard", { replace: true });
-      else if (role === "consumer") {
-        const destination = location.state?.from;
-        const safeDestination = destination?.pathname?.startsWith("/") && !destination.pathname.startsWith("//")
-          ? destination
-          : { pathname: "/ExploreConsumer" };
-        navigate(safeDestination, { replace: true });
-      } else navigate("/PickRole", { replace: true });
+
+      if (role === "merchant") {
+        navigate("/MerchantDashboard", { replace: true });
+        return;
+      }
+
+      navigate(getCustomerDestination(location.state?.from), { replace: true });
     } catch (err) {
       setError(
         err.message === "Failed to fetch"
@@ -81,7 +107,6 @@ export const Login = () => {
     }
   };
 
-  // ↑↑ SELESAI — JSX di bawah ini 100% sama persis dengan aslinya ↑↑
   return (
     <div className="flex min-h-screen font-sans bg-white">
       {/* ── LEFT PANEL ── */}
@@ -114,28 +139,36 @@ export const Login = () => {
             Platform untuk mengurangi food waste dan hemat makanan berkualitas
           </p>
 
-          {/* Error banner — satu-satunya elemen baru di JSX */}
+          {location.state?.notice && (
+            <div role="status" className="mb-5 px-4 py-3 bg-emerald-50 border border-emerald-200 text-emerald-800 text-sm rounded-xl">
+              {location.state.notice}
+            </div>
+          )}
+
           {error && (
-            <div className="mb-5 px-4 py-3 bg-red-50 border border-red-200 text-red-600 text-sm rounded-xl">
+            <div role="alert" className="mb-5 px-4 py-3 bg-red-50 border border-red-200 text-red-600 text-sm rounded-xl">
               {error}
             </div>
           )}
 
           <form onSubmit={handleSubmit} className="space-y-5">
-            {/* Email */}
             <div>
               <label className="block text-sm font-semibold text-slate-700 mb-2">Email</label>
               <div className="relative flex items-center">
                 <span className="absolute left-3.5 text-slate-400"><EmailIcon /></span>
                 <input
-                  type="email" name="email" placeholder="nama@email.com ex:citra@example.com"
-                  value={form.email} onChange={handleChange} required
+                  type="email"
+                  name="email"
+                  autoComplete="email"
+                  placeholder="nama@email.com"
+                  value={form.email}
+                  onChange={handleChange}
+                  required
                   className="w-full pl-10 pr-4 py-3 bg-slate-50 border border-slate-200 rounded-xl text-sm text-slate-900 placeholder:text-slate-400 outline-none focus:border-green-500 focus:bg-white focus:ring-2 focus:ring-green-500/20 transition"
                 />
               </div>
             </div>
 
-            {/* Password */}
             <div>
               <div className="flex justify-between items-center mb-2">
                 <label className="text-sm font-semibold text-slate-700">Password</label>
@@ -146,21 +179,31 @@ export const Login = () => {
               <div className="relative flex items-center">
                 <span className="absolute left-3.5 text-slate-400"><LockIcon /></span>
                 <input
-                  type={showPass ? "text" : "password"} name="password"
-                  placeholder="Masukkan password anda ex:password123"
-                  value={form.password} onChange={handleChange} required
+                  type={showPass ? "text" : "password"}
+                  name="password"
+                  autoComplete="current-password"
+                  placeholder="Masukkan password Anda"
+                  value={form.password}
+                  onChange={handleChange}
+                  required
                   className="w-full pl-10 pr-11 py-3 bg-slate-50 border border-slate-200 rounded-xl text-sm text-slate-900 placeholder:text-slate-400 outline-none focus:border-green-500 focus:bg-white focus:ring-2 focus:ring-green-500/20 transition"
                 />
-                <button type="button" onClick={() => setShowPass((v) => !v)} tabIndex={-1}
-                  className="absolute right-3.5 text-slate-400 hover:text-slate-600 transition">
+                <button
+                  type="button"
+                  onClick={() => setShowPass((value) => !value)}
+                  aria-label={showPass ? "Sembunyikan password" : "Tampilkan password"}
+                  className="absolute right-3.5 text-slate-400 hover:text-slate-600 transition"
+                >
                   <EyeIcon open={showPass} />
                 </button>
               </div>
             </div>
 
-            {/* Submit — hanya tambah disabled + teks loading */}
-            <button type="submit" disabled={loading}
-              className="w-full py-3.5 bg-slate-900 hover:bg-slate-700 disabled:opacity-60 text-white font-bold rounded-xl transition hover:-translate-y-0.5 active:translate-y-0">
+            <button
+              type="submit"
+              disabled={loading}
+              className="w-full py-3.5 bg-slate-900 hover:bg-slate-700 disabled:opacity-60 text-white font-bold rounded-xl transition hover:-translate-y-0.5 active:translate-y-0"
+            >
               {loading ? "Memuat..." : "Masuk"}
             </button>
           </form>
