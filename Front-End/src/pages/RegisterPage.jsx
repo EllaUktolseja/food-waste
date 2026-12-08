@@ -4,7 +4,7 @@ import { useNavigate } from "react-router-dom";
 // ── ICONS ──────────────────────────────────────────────
 const LeafIcon = () => (
   <svg viewBox="0 0 24 24" fill="white" className="w-6 h-6">
-    <path d="M17 8C8 10 5.9 16.17 3.82 19.34L5.71 21l1-1C7.38 19.33 9 19 9c2 0 4-2 6-2s3.5 1 3.5 1L21 14c0-6-4-6-4-6z" />
+    <path d="M17 8C8 10 5.9 16.17 3.82 19.34L5.71 21l1-1C7.38 19.33 9 19c2 0 4-2 6-2s3.5 1 3.5 1L21 14c0-6-4-6-4-6z" />
   </svg>
 );
 
