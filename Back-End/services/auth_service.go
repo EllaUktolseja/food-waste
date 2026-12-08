@@ -48,7 +48,7 @@ func RegisterUser(req dto.RegisterRequest) error {
 
 	user := models.User{
 		FullName:     strings.TrimSpace(req.FullName),
-		Email:        strings.TrimSpace(req.Email),
+		Email:        strings.ToLower(strings.TrimSpace(req.Email)),
 		PasswordHash: hashedPassword,
 		PhoneNumber:  strings.TrimSpace(req.PhoneNumber),
 		Role:         role,
@@ -103,7 +103,7 @@ func RegisterUser(req dto.RegisterRequest) error {
 }
 
 func LoginUser(req dto.LoginRequest) (dto.LoginResponse, error) {
-	user, err := repositories.FindUserByEmail(req.Email)
+	user, err := repositories.FindUserByEmail(strings.ToLower(strings.TrimSpace(req.Email)))
 	if err != nil {
 		return dto.LoginResponse{}, errors.New("invalid email or password")
 	}
