@@ -10,7 +10,7 @@ const rupiah = (value) => new Intl.NumberFormat("id-ID", { style: "currency", cu
 
 export default function ImpactPage() {
   const navigate = useNavigate();
-  const isConsumer = Boolean(getToken()) && getRole() === "consumer";
+  const isConsumer = Boolean(getToken()) && getRole() === "customer";
   const [impact, setImpact] = useState(null);
   const [loading, setLoading] = useState(isConsumer);
   const [error, setError] = useState("");
