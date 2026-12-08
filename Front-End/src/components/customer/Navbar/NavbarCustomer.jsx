@@ -10,7 +10,7 @@ const links = [
 
 export default function Navbar({ activePage, setActivePage, cartCount = 0 }) {
   const navigate = useNavigate();
-  const isConsumer = Boolean(getToken()) && getRole() === "consumer";
+  const isConsumer = Boolean(getToken()) && getRole() === "customer";
 
   const goToPage = (page, path) => {
     setActivePage?.(page);
