@@ -44,30 +44,9 @@ export const imageURL = (path) => {
   return BASE_URL + "/" + path.replace(/^\//, "");
 };
 
-async function parseResponse(res, path) {
-  const raw = await res.text();
-  let data = {};
-
-  try {
-    data = raw ? JSON.parse(raw) : {};
-  } catch {
-    throw new Error("Server mengirim respons yang tidak valid" + (path ? " untuk " + path : "") + ".");
-  }
-
-  if (!res.ok) {
-    throw new Error(data.message || data.error || "Request gagal (" + res.status + ")");
-  }
-
-  return data;
-}
-
 async function request(path, options = {}) {
   const token = getToken();
-  if (!token) {
-    clearAuth();
-    window.location.href = "/login";
-    return;
-  }
+  if (!token) { clearAuth(); window.location.href = "/login"; return; }
 
   const headers = {
     "Content-Type": "application/json",
@@ -75,43 +54,43 @@ async function request(path, options = {}) {
     ...options.headers,
   };
   const res = await fetch(BASE_URL + path, { ...options, headers });
+  if (res.status === 401) { clearAuth(); window.location.href = "/login"; return; }
 
-  if (res.status === 401) {
-    clearAuth();
-    window.location.href = "/login";
-    return;
+  const raw = await res.text();
+  let data;
+  try {
+    data = raw ? JSON.parse(raw) : {};
+  } catch (err) {
+    console.error("Endpoint [" + path + "] tidak mengembalikan JSON valid:", raw);
+    data = { message: raw, data: [] };
   }
 
-  return parseResponse(res, path);
+  if (!res.ok) throw new Error(data.message || data.error || "Error " + res.status);
+  return data;
 }
 
 async function requestForm(path, formData, method = "POST") {
   const token = getToken();
-  if (!token) {
-    clearAuth();
-    window.location.href = "/login";
-    return;
-  }
+  if (!token) { clearAuth(); window.location.href = "/login"; return; }
 
   const res = await fetch(BASE_URL + path, {
     method,
     headers: { Authorization: "Bearer " + token },
     body: formData,
   });
+  if (res.status === 401) { clearAuth(); window.location.href = "/login"; return; }
 
-  if (res.status === 401) {
-    clearAuth();
-    window.location.href = "/login";
-    return;
-  }
-
-  return parseResponse(res, path);
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.message || data.error || "Error " + res.status);
+  return data;
 }
 
 async function publicRequest(path, options = {}) {
   const headers = { "Content-Type": "application/json", ...options.headers };
   const res = await fetch(BASE_URL + path, { ...options, headers });
-  return parseResponse(res, path);
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.message || data.error || "Error " + res.status);
+  return data;
 }
 
 export const authAPI = {
