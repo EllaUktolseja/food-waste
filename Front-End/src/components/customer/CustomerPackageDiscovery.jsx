@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { customerAPI } from "../../services/customer-api";
+import { getRole, getToken } from "../../services/api";
 
 const FILTERS = ["Semua", "Promo", "Terdekat", "Terbaru"];
 const formatPrice = (value) => new Intl.NumberFormat("id-ID", { style: "currency", currency: "IDR", maximumFractionDigits: 0 }).format(Number(value) || 0);
@@ -40,7 +41,7 @@ function PackageDetail({ item, onClose }) {
   const maxQuantity = Math.max(1, remaining);
 
   const startCheckout = async () => {
-    const isConsumer = Boolean(localStorage.getItem("token")) && localStorage.getItem("role") === "consumer";
+    const isConsumer = Boolean(getToken()) && getRole() === "customer";
     if (!isConsumer) {
       navigate("/login", {
         state: {
