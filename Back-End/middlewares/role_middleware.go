@@ -24,7 +24,9 @@ func MerchantOnly() gin.HandlerFunc {
 func CustomerOnly() gin.HandlerFunc {
 	return func(c *gin.Context) {
 		role := c.MustGet("role").(string)
-		if role != string(models.RoleCustomer) {
+		// Accept the previous "consumer" claim for sessions issued by older builds.
+		// New registrations and newly issued JWTs always use the canonical "customer" role.
+		if role != string(models.RoleCustomer) && role != "consumer" {
 			c.JSON(http.StatusForbidden, gin.H{
 				"error": "Only customer can access this endpoint",
 			})
