@@ -76,7 +76,7 @@ function AppRoutes() {
         path="/RegisterPage"
         element={
           <GuestOnly>
-            <Register onContinue={setPendingRegistration} />
+            <Register initialRegistration={pendingRegistration} onContinue={setPendingRegistration} />
           </GuestOnly>
         }
       />
