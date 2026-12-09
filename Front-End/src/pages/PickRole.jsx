@@ -71,14 +71,19 @@ export const PickRole = ({ pendingRegistration, onRegistrationComplete }) => {
       );
     } catch (err) {
       if (err.code === "AUTH_REQUEST_TIMEOUT" || err.code === "AUTH_NETWORK_ERROR") {
+        const timedOut = err.code === "AUTH_REQUEST_TIMEOUT";
         setTimeoutInfo({
           registrationCreated,
           title: registrationCreated
             ? "Akun berhasil dibuat, tetapi login otomatis belum selesai"
             : "Status registrasi belum dapat dipastikan",
           message: registrationCreated
-            ? "Permintaan login otomatis tidak mendapat respons dalam 10 detik. Akun sudah dibuat oleh server, jadi jangan daftar ulang. Lanjutkan ke halaman Login dan masuk menggunakan akun yang baru dibuat."
-            : "Server tidak memberi konfirmasi dalam 10 detik. Ada kemungkinan proses registrasi sudah diterima server, tetapi responsnya terlambat. Untuk menghindari akun ganda, coba Login terlebih dahulu. Jika akun belum ditemukan, kembali ke Register dan kirim ulang data.",
+            ? timedOut
+              ? "Permintaan login otomatis tidak mendapat respons dalam 10 detik. Akun sudah dibuat oleh server, jadi jangan daftar ulang. Lanjutkan ke halaman Login dan masuk menggunakan akun yang baru dibuat."
+              : "Koneksi ke server terputus saat login otomatis. Akun sudah dibuat oleh server, jadi jangan daftar ulang. Lanjutkan ke halaman Login dan masuk menggunakan akun yang baru dibuat."
+            : timedOut
+              ? "Server tidak memberi konfirmasi dalam 10 detik. Ada kemungkinan proses registrasi sudah diterima server, tetapi responsnya terlambat. Untuk menghindari akun ganda, coba Login terlebih dahulu. Jika akun belum ditemukan, kembali ke Register dan kirim ulang data."
+              : "Koneksi ke server terputus saat registrasi. Status pendaftaran belum dapat dipastikan. Untuk menghindari akun ganda, coba Login terlebih dahulu. Jika akun belum ditemukan, kembali ke Register dan kirim ulang data.",
         });
         return;
       }
@@ -255,20 +260,13 @@ export const PickRole = ({ pendingRegistration, onRegistrationComplete }) => {
             <div className="mb-3 flex h-11 w-11 items-center justify-center rounded-full bg-amber-100 text-xl text-amber-700">!</div>
             <h2 id="registration-timeout-title" className="text-lg font-extrabold text-slate-900">{timeoutInfo.title}</h2>
             <p className="mt-2 text-sm leading-6 text-slate-600">{timeoutInfo.message}</p>
-            <div className="mt-6 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-              <button
-                type="button"
-                onClick={() => setTimeoutInfo(null)}
-                className="rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-bold text-slate-600 hover:bg-slate-50"
-              >
-                Tutup
-              </button>
+            <div className="mt-6 flex justify-end">
               <button
                 type="button"
                 onClick={continueToLogin}
                 className="rounded-xl bg-[#163d2b] px-4 py-2.5 text-sm font-bold text-white hover:bg-[#26734d]"
               >
-                Coba login
+                Coba login dulu
               </button>
             </div>
           </section>
