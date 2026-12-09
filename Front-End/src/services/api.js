@@ -1,4 +1,5 @@
-const BASE_URL = import.meta.env.VITE_API_URL || "https://food-waste-wx4u.onrender.com";
+const BASE_URL = import.meta.env.VITE_API_URL || (import.meta.env.DEV ? "http://localhost:5000" : "https://food-waste-wx4u.onrender.com");
+const AUTH_REQUEST_TIMEOUT_MS = 10_000;
 
 export const normalizeRole = (role) => {
   const value = String(role || "").trim().toLowerCase();
@@ -86,11 +87,48 @@ async function requestForm(path, formData, method = "POST") {
 }
 
 async function publicRequest(path, options = {}) {
+  const controller = new AbortController();
+  const timeoutId = window.setTimeout(() => controller.abort(), AUTH_REQUEST_TIMEOUT_MS);
   const headers = { "Content-Type": "application/json", ...options.headers };
-  const res = await fetch(BASE_URL + path, { ...options, headers });
-  const data = await res.json();
-  if (!res.ok) throw new Error(data.message || data.error || "Error " + res.status);
-  return data;
+
+  try {
+    const res = await fetch(BASE_URL + path, {
+      ...options,
+      headers,
+      signal: controller.signal,
+    });
+    const raw = await res.text();
+    let data = {};
+
+    try {
+      data = raw ? JSON.parse(raw) : {};
+    } catch {
+      throw new Error("Server mengirim respons yang tidak valid.");
+    }
+
+    if (!res.ok) throw new Error(data.message || data.error || "Error " + res.status);
+    return data;
+  } catch (err) {
+    if (err?.name === "AbortError") {
+      const timeoutError = new Error(
+        "Server tidak merespons dalam 10 detik. Periksa apakah backend berjalan dan alamat API sudah benar, lalu coba lagi."
+      );
+      timeoutError.code = "AUTH_REQUEST_TIMEOUT";
+      throw timeoutError;
+    }
+
+    if (err instanceof TypeError) {
+      const connectionError = new Error(
+        `Tidak dapat terhubung ke API (${BASE_URL}). Pastikan backend berjalan dan alamat API dapat diakses.`
+      );
+      connectionError.code = "AUTH_NETWORK_ERROR";
+      throw connectionError;
+    }
+
+    throw err;
+  } finally {
+    window.clearTimeout(timeoutId);
+  }
 }
 
 export const authAPI = {
