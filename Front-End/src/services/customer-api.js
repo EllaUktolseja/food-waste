@@ -17,12 +17,16 @@ async function readResponse(response) {
   return Object.prototype.hasOwnProperty.call(payload, "data") ? payload.data : payload;
 }
 
-async function requestWithTimeout(url, options = {}) {
+async function requestWithTimeout(url, options = {}, onUnauthorized = null) {
   const controller = new AbortController();
   const timeoutId = window.setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
 
   try {
     const response = await fetch(url, { ...options, signal: controller.signal });
+    if (response.status === 401 && onUnauthorized) {
+      onUnauthorized();
+      throw new Error("Sesi login berakhir. Silakan login kembali.");
+    }
     return await readResponse(response);
   } catch (err) {
     if (err?.name === "AbortError") {
@@ -54,22 +58,21 @@ async function customerRequest(path, options = {}) {
   const token = getToken();
   if (!token) throw new Error("Sesi login tidak ditemukan. Silakan login kembali.");
   const isFormData = options.body instanceof FormData;
-  try {
-    return await requestWithTimeout(`${BASE_URL}${path}`, {
+  return requestWithTimeout(
+    `${BASE_URL}${path}`,
+    {
       ...options,
       headers: {
         Authorization: `Bearer ${token}`,
         ...(isFormData ? {} : { "Content-Type": "application/json" }),
         ...options.headers,
       },
-    });
-  } catch (err) {
-    if (err?.message?.includes("401")) {
+    },
+    () => {
       localStorage.removeItem("token");
       localStorage.removeItem("role");
     }
-    throw err;
-  }
+  );
 }
 
 export const customerAPI = {
