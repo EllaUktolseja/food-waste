@@ -1,4 +1,5 @@
-const BASE_URL = import.meta.env.VITE_API_URL || "https://food-waste-wx4u.onrender.com";
+const BASE_URL = import.meta.env.VITE_API_URL || (import.meta.env.DEV ? "http://localhost:5000" : "https://food-waste-wx4u.onrender.com");
+const REQUEST_TIMEOUT_MS = 10_000;
 
 const getToken = () => localStorage.getItem("token");
 
@@ -16,32 +17,59 @@ async function readResponse(response) {
   return Object.prototype.hasOwnProperty.call(payload, "data") ? payload.data : payload;
 }
 
+async function requestWithTimeout(url, options = {}) {
+  const controller = new AbortController();
+  const timeoutId = window.setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+
+  try {
+    const response = await fetch(url, { ...options, signal: controller.signal });
+    return await readResponse(response);
+  } catch (err) {
+    if (err?.name === "AbortError") {
+      const timeoutError = new Error(
+        "Server tidak merespons dalam 10 detik. Data belum dapat dimuat. Periksa backend dan coba lagi."
+      );
+      timeoutError.code = "API_REQUEST_TIMEOUT";
+      throw timeoutError;
+    }
+    if (err instanceof TypeError) {
+      throw new Error(
+        `Tidak dapat terhubung ke API (${BASE_URL}). Pastikan backend berjalan dan alamat API dapat diakses.`
+      );
+    }
+    throw err;
+  } finally {
+    window.clearTimeout(timeoutId);
+  }
+}
+
 async function publicRequest(path, options = {}) {
-  const response = await fetch(`${BASE_URL}${path}`, {
+  return requestWithTimeout(`${BASE_URL}${path}`, {
     ...options,
     headers: { "Content-Type": "application/json", ...options.headers },
   });
-  return readResponse(response);
 }
 
 async function customerRequest(path, options = {}) {
   const token = getToken();
   if (!token) throw new Error("Sesi login tidak ditemukan. Silakan login kembali.");
   const isFormData = options.body instanceof FormData;
-  const response = await fetch(`${BASE_URL}${path}`, {
-    ...options,
-    headers: {
-      Authorization: `Bearer ${token}`,
-      ...(isFormData ? {} : { "Content-Type": "application/json" }),
-      ...options.headers,
-    },
-  });
-  if (response.status === 401) {
-    localStorage.removeItem("token");
-    localStorage.removeItem("role");
-    throw new Error("Sesi login berakhir. Silakan login kembali.");
+  try {
+    return await requestWithTimeout(`${BASE_URL}${path}`, {
+      ...options,
+      headers: {
+        Authorization: `Bearer ${token}`,
+        ...(isFormData ? {} : { "Content-Type": "application/json" }),
+        ...options.headers,
+      },
+    });
+  } catch (err) {
+    if (err?.message?.includes("401")) {
+      localStorage.removeItem("token");
+      localStorage.removeItem("role");
+    }
+    throw err;
   }
-  return readResponse(response);
 }
 
 export const customerAPI = {
