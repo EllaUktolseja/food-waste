@@ -51,6 +51,23 @@ function RequireCustomer({ children }) {
   );
 }
 
+function RequireMerchant({ children }) {
+  const location = useLocation();
+  const token = getToken();
+  const role = getRole();
+
+  if (token && role === "merchant") return children;
+  if (token && role === "customer") return <Navigate to="/DashboardConsumer" replace />;
+
+  return (
+    <Navigate
+      to="/login"
+      replace
+      state={{ from: { pathname: location.pathname, search: location.search } }}
+    />
+  );
+}
+
 function GuestOnly({ children }) {
   const token = getToken();
   const role = getRole();
@@ -109,7 +126,7 @@ function AppRoutes() {
 
       {/* Merchant routes are deliberately preserved without changing their behavior. */}
       <Route path="/ExploreMerchant" element={<ExploreMerchant />} />
-      <Route path="/MerchantDashboard" element={<MerchantDashboard />} />
+      <Route path="/MerchantDashboard" element={<RequireMerchant><MerchantDashboard /></RequireMerchant>} />
 
       <Route path="*" element={<Navigate to="/DashboardConsumer" replace />} />
     </Routes>
