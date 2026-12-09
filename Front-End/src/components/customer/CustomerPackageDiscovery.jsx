@@ -177,6 +177,8 @@ export default function CustomerPackageDiscovery({ limit, showFilters = true }) 
   const [locationMessage, setLocationMessage] = useState("");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [timeoutNotice, setTimeoutNotice] = useState(false);
+  const [reloadKey, setReloadKey] = useState(0);
   const [selectedPackage, setSelectedPackage] = useState(null);
 
   useEffect(() => {
@@ -201,6 +203,7 @@ export default function CustomerPackageDiscovery({ limit, showFilters = true }) 
     let cancelled = false;
     setLoading(true);
     setError("");
+    setTimeoutNotice(false);
     const params = { keyword: debouncedKeyword };
     if (activeFilter === "Terbaru") params.filter = "newest";
     if (activeFilter === "Terdekat" && coordinates) {
@@ -210,10 +213,15 @@ export default function CustomerPackageDiscovery({ limit, showFilters = true }) 
     }
     customerAPI.getPackages(params)
       .then((data) => { if (!cancelled) setPackages(Array.isArray(data) ? data.filter(isCurrentlyAvailable) : []); })
-      .catch((err) => { if (!cancelled) setError(err.message || "Paket gagal dimuat."); })
+      .catch((err) => {
+        if (!cancelled) {
+          setError(err.message || "Paket gagal dimuat.");
+          if (err.code === "API_REQUEST_TIMEOUT") setTimeoutNotice(true);
+        }
+      })
       .finally(() => { if (!cancelled) setLoading(false); });
     return () => { cancelled = true; };
-  }, [debouncedKeyword, activeFilter, coordinates]);
+  }, [debouncedKeyword, activeFilter, coordinates, reloadKey]);
 
   useEffect(() => {
     if (!requestedPackageId || packages.length === 0) return;
@@ -280,6 +288,43 @@ export default function CustomerPackageDiscovery({ limit, showFilters = true }) 
         })}
       </div>}
       {selectedPackage && <PackageDetail item={selectedPackage} onClose={() => setSelectedPackage(null)} />}
+
+      {timeoutNotice && (
+        <div className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-950/55 p-4">
+          <section
+            role="alertdialog"
+            aria-modal="true"
+            aria-labelledby="package-timeout-title"
+            className="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl"
+          >
+            <div className="mb-3 flex h-11 w-11 items-center justify-center rounded-full bg-amber-100 text-xl text-amber-700">!</div>
+            <h2 id="package-timeout-title" className="text-lg font-extrabold text-slate-900">Paket belum berhasil dimuat</h2>
+            <p className="mt-2 text-sm leading-6 text-slate-600">
+              Server tidak merespons dalam 10 detik. Periksa apakah backend aktif di localhost:5000
+              dan database sudah berjalan. Setelah itu, coba muat ulang daftar paket.
+            </p>
+            <div className="mt-6 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+              <button
+                type="button"
+                onClick={() => setTimeoutNotice(false)}
+                className="rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-bold text-slate-600 hover:bg-slate-50"
+              >
+                Tutup
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setTimeoutNotice(false);
+                  setReloadKey((value) => value + 1);
+                }}
+                className="rounded-xl bg-[#163d2b] px-4 py-2.5 text-sm font-bold text-white hover:bg-[#26734d]"
+              >
+                Coba muat ulang
+              </button>
+            </div>
+          </section>
+        </div>
+      )}
     </section>
   );
 }
