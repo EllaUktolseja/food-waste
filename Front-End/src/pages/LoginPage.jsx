@@ -66,6 +66,7 @@ export const Login = () => {
   const [showPass, setShowPass] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+  const [timeoutModal, setTimeoutModal] = useState(false);
 
   const handleChange = (event) => {
     const { name, value } = event.target;
@@ -73,8 +74,9 @@ export const Login = () => {
     if (error) setError("");
   };
 
-  const handleSubmit = async (event) => {
-    event.preventDefault();
+  const performLogin = async () => {
+    if (loading) return;
+
     setLoading(true);
     setError("");
 
@@ -97,14 +99,19 @@ export const Login = () => {
 
       navigate(getCustomerDestination(location.state?.from), { replace: true });
     } catch (err) {
-      setError(
-        err.message === "Failed to fetch"
-          ? "Tidak dapat terhubung ke server. Pastikan backend sudah berjalan."
-          : err.message || "Email atau password salah."
-      );
+      if (err.code === "AUTH_REQUEST_TIMEOUT") {
+        setTimeoutModal(true);
+        return;
+      }
+      setError(err.message || "Login gagal. Periksa email, password, dan koneksi backend.");
     } finally {
       setLoading(false);
     }
+  };
+
+  const handleSubmit = (event) => {
+    event.preventDefault();
+    void performLogin();
   };
 
   return (
@@ -221,6 +228,44 @@ export const Login = () => {
           </div>
         </div>
       </div>
+
+      {timeoutModal && (
+        <div className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-950/55 p-4">
+          <section
+            role="alertdialog"
+            aria-modal="true"
+            aria-labelledby="login-timeout-title"
+            className="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl"
+          >
+            <div className="mb-3 flex h-11 w-11 items-center justify-center rounded-full bg-amber-100 text-xl text-amber-700">!</div>
+            <h2 id="login-timeout-title" className="text-lg font-extrabold text-slate-900">Login belum mendapat respons</h2>
+            <p className="mt-2 text-sm leading-6 text-slate-600">
+              Server tidak merespons dalam 10 detik. Penyebab yang umum adalah backend belum aktif,
+              alamat API masih mengarah ke server yang lambat, atau database belum siap.
+              Periksa backend, lalu coba login kembali.
+            </p>
+            <div className="mt-6 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+              <button
+                type="button"
+                onClick={() => setTimeoutModal(false)}
+                className="rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-bold text-slate-600 hover:bg-slate-50"
+              >
+                Tutup
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setTimeoutModal(false);
+                  void performLogin();
+                }}
+                className="rounded-xl bg-[#163d2b] px-4 py-2.5 text-sm font-bold text-white hover:bg-[#26734d]"
+              >
+                Coba login lagi
+              </button>
+            </div>
+          </section>
+        </div>
+      )}
     </div>
   );
 };
