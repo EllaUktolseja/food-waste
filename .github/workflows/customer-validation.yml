@@ -4,9 +4,11 @@ on:
   push:
     branches:
       - feat/customer-**
+      - fix/customer-**
   pull_request:
     branches:
       - main
+      - feat/customer-**
 
 jobs:
   frontend:
