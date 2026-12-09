@@ -45,6 +45,24 @@ export const imageURL = (path) => {
   return BASE_URL + "/" + path.replace(/^\//, "");
 };
 
+async function fetchWithTimeout(url, options = {}) {
+  const controller = new AbortController();
+  const timeoutId = window.setTimeout(() => controller.abort(), AUTH_REQUEST_TIMEOUT_MS);
+
+  try {
+    return await fetch(url, { ...options, signal: controller.signal });
+  } catch (err) {
+    if (err?.name === "AbortError") {
+      const timeoutError = new Error("Server tidak merespons dalam 10 detik. Muat ulang data atau coba lagi.");
+      timeoutError.code = "API_REQUEST_TIMEOUT";
+      throw timeoutError;
+    }
+    throw err;
+  } finally {
+    window.clearTimeout(timeoutId);
+  }
+}
+
 async function request(path, options = {}) {
   const token = getToken();
   if (!token) { clearAuth(); window.location.href = "/login"; return; }
@@ -54,7 +72,11 @@ async function request(path, options = {}) {
     Authorization: "Bearer " + token,
     ...options.headers,
   };
-  const res = await fetch(BASE_URL + path, { ...options, headers });
+  const method = String(options.method || "GET").toUpperCase();
+  const requestUrl = BASE_URL + path;
+  const res = method === "GET"
+    ? await fetchWithTimeout(requestUrl, { ...options, headers })
+    : await fetch(requestUrl, { ...options, headers });
   if (res.status === 401) { clearAuth(); window.location.href = "/login"; return; }
 
   const raw = await res.text();
