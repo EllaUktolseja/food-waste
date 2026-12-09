@@ -28,7 +28,12 @@ func RegisterUser(req dto.RegisterRequest) error {
 		return err
 	}
 
-	exists, err := repositories.CheckEmailExists(req.Email)
+	email := strings.ToLower(strings.TrimSpace(req.Email))
+	if email == "" {
+		return errors.New("email is required")
+	}
+
+	exists, err := repositories.CheckEmailExists(email)
 	if err != nil {
 		return errors.New("failed to check existing account")
 	}
@@ -48,7 +53,7 @@ func RegisterUser(req dto.RegisterRequest) error {
 
 	user := models.User{
 		FullName:     strings.TrimSpace(req.FullName),
-		Email:        strings.ToLower(strings.TrimSpace(req.Email)),
+		Email:        email,
 		PasswordHash: hashedPassword,
 		PhoneNumber:  strings.TrimSpace(req.PhoneNumber),
 		Role:         role,
