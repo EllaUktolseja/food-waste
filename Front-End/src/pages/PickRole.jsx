@@ -38,6 +38,7 @@ export const PickRole = ({ pendingRegistration, onRegistrationComplete }) => {
   const [selected, setSelected] = useState(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+  const [timeoutInfo, setTimeoutInfo] = useState(null);
   const navigate = useNavigate();
 
   const doRegister = async (role) => {
@@ -69,6 +70,19 @@ export const PickRole = ({ pendingRegistration, onRegistrationComplete }) => {
         { replace: true }
       );
     } catch (err) {
+      if (err.code === "AUTH_REQUEST_TIMEOUT" || err.code === "AUTH_NETWORK_ERROR") {
+        setTimeoutInfo({
+          registrationCreated,
+          title: registrationCreated
+            ? "Akun berhasil dibuat, tetapi login otomatis belum selesai"
+            : "Status registrasi belum dapat dipastikan",
+          message: registrationCreated
+            ? "Permintaan login otomatis tidak mendapat respons dalam 10 detik. Akun sudah dibuat oleh server, jadi jangan daftar ulang. Lanjutkan ke halaman Login dan masuk menggunakan akun yang baru dibuat."
+            : "Server tidak memberi konfirmasi dalam 10 detik. Ada kemungkinan proses registrasi sudah diterima server, tetapi responsnya terlambat. Untuk menghindari akun ganda, coba Login terlebih dahulu. Jika akun belum ditemukan, kembali ke Register dan kirim ulang data.",
+        });
+        return;
+      }
+
       if (registrationCreated) {
         onRegistrationComplete?.();
         navigate("/login", {
@@ -89,6 +103,21 @@ export const PickRole = ({ pendingRegistration, onRegistrationComplete }) => {
   const handleRoute = () => {
     if (!selected || loading) return;
     doRegister(selected);
+  };
+
+  const continueToLogin = () => {
+    if (!timeoutInfo) return;
+
+    const notice = timeoutInfo.registrationCreated
+      ? "Akun berhasil dibuat, tetapi login otomatis belum mendapat respons. Silakan login menggunakan email dan password yang baru didaftarkan."
+      : "Status registrasi belum dapat dipastikan. Coba login terlebih dahulu. Jika akun belum ditemukan, kembali ke Register dan coba lagi.";
+
+    if (timeoutInfo.registrationCreated) {
+      onRegistrationComplete?.();
+    }
+
+    setTimeoutInfo(null);
+    navigate("/login", { replace: true, state: { notice } });
   };
 
   // PickRole is only the second step of registration, never a way to assign
@@ -214,6 +243,37 @@ export const PickRole = ({ pendingRegistration, onRegistrationComplete }) => {
           <a className="text-xs text-gray-500 hover:text-green-500 cursor-pointer transition">Kontak</a>
         </div>
       </footer>
+
+      {timeoutInfo && (
+        <div className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-950/55 p-4">
+          <section
+            role="alertdialog"
+            aria-modal="true"
+            aria-labelledby="registration-timeout-title"
+            className="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl"
+          >
+            <div className="mb-3 flex h-11 w-11 items-center justify-center rounded-full bg-amber-100 text-xl text-amber-700">!</div>
+            <h2 id="registration-timeout-title" className="text-lg font-extrabold text-slate-900">{timeoutInfo.title}</h2>
+            <p className="mt-2 text-sm leading-6 text-slate-600">{timeoutInfo.message}</p>
+            <div className="mt-6 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+              <button
+                type="button"
+                onClick={() => setTimeoutInfo(null)}
+                className="rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-bold text-slate-600 hover:bg-slate-50"
+              >
+                Tutup
+              </button>
+              <button
+                type="button"
+                onClick={continueToLogin}
+                className="rounded-xl bg-[#163d2b] px-4 py-2.5 text-sm font-bold text-white hover:bg-[#26734d]"
+              >
+                Coba login
+              </button>
+            </div>
+          </section>
+        </div>
+      )}
     </div>
   );
 };
